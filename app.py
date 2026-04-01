@@ -20,13 +20,20 @@ st.set_page_config(
 st.title("🏦 Bank Customer Churn Prediction")
 st.markdown("---")
 
-# Initialiser Spark
+# Initialiser Spark avec fix Java 21
 @st.cache_resource
 def get_spark():
+    import os
+    # Fix Java 21 compatibility issue
+    os.environ['JAVA_HOME'] = r'C:\Program Files\Java\jdk-21'
+    os.environ['HADOOP_HOME'] = os.path.join(os.getcwd(), 'hadoop')
+    
     return SparkSession.builder \
         .appName("ChurnPredictor") \
         .master("local[2]") \
         .config("spark.driver.memory", "1g") \
+        .config("spark.driver.extraJavaOptions", "-Djava.security.manager=allow") \
+        .config("spark.executor.extraJavaOptions", "-Djava.security.manager=allow") \
         .getOrCreate()
 
 # Charger le modèle
@@ -34,7 +41,30 @@ def get_spark():
 def load_model():
     spark = get_spark()
     try:
-        model = PipelineModel.load("./models/best_churn_model")
+        # Try different model paths
+        import os
+        model_paths = [
+            "./models/my_first_model",
+            "./models/best_churn_model",
+            "models/my_first_model",
+            "models/best_churn_model"
+        ]
+        
+        model = None
+        for path in model_paths:
+            if os.path.exists(path):
+                try:
+                    from pyspark.ml.classification import RandomForestClassificationModel
+                    model = RandomForestClassificationModel.load(path)
+                    st.success(f"✅ Modèle chargé depuis: {path}")
+                    break
+                except:
+                    continue
+        
+        if model is None:
+            st.error("❌ Aucun modèle trouvé! Veuillez d'abord entraîner le modèle dans le notebook.")
+            return None, spark
+            
         return model, spark
     except Exception as e:
         st.error(f"Erreur chargement modèle: {str(e)}")
